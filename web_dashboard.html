@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AeroPulse Web Dashboard</title>
+    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        :root {
+            --bg: #071019;
+            --panel: #0c1725;
+            --panel-2: #12263b;
+            --panel-3: #17314b;
+            --text: #eef6ff;
+            --muted: #90a6bb;
+            --accent: #49dcb1;
+            --warm: #f6b73c;
+            --border: #20374f;
+            --danger: #ef4444;
+            --shadow: 0 18px 48px rgba(0, 0, 0, 0.24);
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: "Segoe UI", sans-serif;
+            background:
+                radial-gradient(circle at top right, rgba(73, 220, 177, 0.08), transparent 24%),
+                radial-gradient(circle at 12% 10%, rgba(246, 183, 60, 0.08), transparent 18%),
+                linear-gradient(180deg, #08111b 0%, #071019 100%);
+            color: var(--text);
+            overflow-x: hidden;
+        }
+        .hero {
+            padding: 34px 24px 22px;
+            border-bottom: 1px solid var(--border);
+            background:
+                radial-gradient(circle at top right, rgba(73,220,177,0.18), transparent 30%),
+                radial-gradient(circle at 85% 20%, rgba(246,183,60,0.14), transparent 18%),
+                linear-gradient(180deg, rgba(18,38,59,0.95), rgba(12,23,37,0.92));
+        }
+        .eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 10px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            background: rgba(73, 220, 177, 0.12);
+            color: #b5f0e1;
+            font-size: 0.84rem;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
+        h1 {
+            margin: 0 0 10px;
+            font-size: clamp(2rem, 4vw, 3.1rem);
+            line-height: 1.05;
+        }
+        .subtitle { color: var(--muted); max-width: 900px; }
+        .toolbar {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            padding: 18px 24px 0;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        .toolbar-left, .toolbar-right {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        .toolbar-right {
+            justify-content: flex-end;
+        }
+        .button, select {
+            border: 1px solid var(--border);
+            background: var(--panel-2);
+            color: var(--text);
+            padding: 10px 14px;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);
+        }
+        .button:hover, select:hover {
+            transform: translateY(-1px);
+            background: var(--panel-3);
+            border-color: #2c5270;
+        }
+        .wrap {
+            padding: 24px;
+            display: grid;
+            gap: 18px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 14px;
+            align-items: stretch;
+        }
+        .card, .panel {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            padding: 16px;
+            box-shadow: var(--shadow);
+            position: relative;
+            overflow: hidden;
+        }
+        .card::before, .panel::before {
+            content: "";
+            position: absolute;
+            inset: 0 auto auto 0;
+            width: 100%;
+            height: 1px;
+            background: linear-gradient(90deg, rgba(73,220,177,0.55), transparent 60%);
+        }
+        .card .label { color: var(--muted); font-size: 0.9rem; }
+        .card .value { font-size: 1.7rem; font-weight: 700; margin-top: 8px; }
+        .card .meta { margin-top: 8px; color: #b7c9d9; font-size: 0.88rem; }
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1.25fr 1fr;
+            gap: 18px;
+            align-items: start;
+        }
+        .panel h2 {
+            margin: 0 0 6px;
+            font-size: 1.1rem;
+        }
+        .panel p {
+            margin: 0 0 14px;
+            color: var(--muted);
+        }
+        #map { height: 420px; border-radius: 14px; overflow: hidden; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th, td {
+            padding: 10px 8px;
+            border-bottom: 1px solid var(--border);
+            text-align: left;
+            font-size: 0.94rem;
+        }
+        th { color: var(--muted); }
+        tbody tr:hover { background: rgba(73, 220, 177, 0.06); }
+        .table-wrap {
+            max-height: 420px;
+            overflow: auto;
+            border-radius: 12px;
+        }
+        .tabs {
+            display: flex;
+            gap: 10px;
+            padding: 0 24px;
+            margin-top: 10px;
+            max-width: 1400px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        .tab {
+            padding: 10px 14px;
+            border-radius: 12px 12px 0 0;
+            border: 1px solid var(--border);
+            border-bottom: none;
+            background: #0d1d2d;
+            color: var(--muted);
+            cursor: pointer;
+        }
+        .tab.active {
+            background: var(--panel);
+            color: var(--text);
+        }
+        .hidden { display: none; }
+        .status-line {
+            display: grid;
+            grid-template-columns: 1.3fr 1fr;
+            gap: 18px;
+        }
+        .hero-stat {
+            background: rgba(18, 38, 59, 0.75);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 14px 16px;
+            box-shadow: var(--shadow);
+        }
+        .hero-stat .mini {
+            color: var(--muted);
+            font-size: 0.84rem;
+        }
+        .hero-stat .big {
+            font-size: 1.3rem;
+            font-weight: 700;
+            margin-top: 6px;
+        }
+        .hero-stat .accent {
+            color: var(--accent);
+        }
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+        .panel-header > div:first-child {
+            min-width: 0;
+            flex: 1;
+        }
+        .chip {
+            display: inline-flex;
+            align-items: center;
+            padding: 6px 10px;
+            border-radius: 999px;
+            background: rgba(73, 220, 177, 0.12);
+            color: #b5f0e1;
+            font-size: 0.82rem;
+            border: 1px solid rgba(73, 220, 177, 0.2);
+        }
+        .section-title {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+        .empty {
+            padding: 24px;
+            color: var(--muted);
+            text-align: center;
+        }
+        .notification-badge {
+            min-width: 22px;
+            height: 22px;
+            padding: 0 6px;
+            border-radius: 999px;
+            background: var(--danger);
+            color: white;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.78rem;
+            font-weight: 700;
+        }
+        .notification-item {
+            padding: 14px;
+            border-bottom: 1px solid var(--border);
+        }
+        .notification-item:last-child {
+            border-bottom: none;
+        }
+        .notification-item .title {
+            font-weight: 700;
+            margin-bottom: 6px;
+        }
+        .notification-item .time {
+            color: var(--muted);
+            font-size: 0.82rem;
+            margin-top: 8px;
+        }
+        .toast-stack {
+            position: fixed;
+            right: 24px;
+            bottom: 24px;
+            display: grid;
+            gap: 12px;
+            z-index: 50;
+            width: min(360px, calc(100vw - 32px));
+        }
+        .toast {
+            background: rgba(12, 23, 37, 0.96);
+            border: 1px solid var(--border);
+            border-left: 4px solid var(--accent);
+            border-radius: 16px;
+            box-shadow: var(--shadow);
+            padding: 14px 14px 12px;
+            animation: slideIn 0.24s ease;
+        }
+        .toast.severe { border-left-color: var(--danger); }
+        .toast.warning { border-left-color: var(--warm); }
+        .toast .title { font-weight: 700; margin-bottom: 6px; }
+        .toast .body { color: #c9d9e6; font-size: 0.92rem; }
+        .toast .meta { color: var(--muted); font-size: 0.8rem; margin-top: 8px; }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        #indiaNews,
+        #chennaiNews {
+            align-items: stretch;
+        }
+        #indiaNews .card,
+        #chennaiNews .card {
+            height: 100%;
+        }
+        #indiaBar,
+        #indiaRegion,
+        #chennaiBar,
+        #chennaiPie {
+            min-height: 360px;
+        }
+        section {
+            display: grid;
+            gap: 18px;
+        }
+        @media (max-width: 960px) {
+            .grid-2 { grid-template-columns: 1fr; }
+            .status-line { grid-template-columns: 1fr; }
+            .toolbar { align-items: flex-start; }
+            .toolbar-right { justify-content: flex-start; }
+            .panel-header,
+            .section-title {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="hero">
+        <div class="eyebrow">Python Powered Dashboard</div>
+        <h1>AeroPulse Web Dashboard</h1>
+        <div class="subtitle">The HTML page is now powered by Python data. The browser fetches live-style AQI snapshots and prediction data directly from the Flask backend.</div>
+        <div class="status-line" style="margin-top:18px;">
+            <div class="hero-stat">
+                <div class="mini">System overview</div>
+                <div class="big">Live AQI snapshots and prediction models served from <span class="accent">Python</span></div>
+            </div>
+            <div class="hero-stat">
+                <div class="mini">Current data status</div>
+                <div class="big" id="snapshotText">Loading latest snapshot...</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="toolbar">
+        <div class="toolbar-left">
+            <button class="button" onclick="loadAllData()">Refresh Data</button>
+            <button class="button" onclick="requestNotificationPermission()">Enable Browser Alerts</button>
+        </div>
+        <div class="toolbar-right">
+            <label>
+                <select id="chennaiFilter" onchange="renderChennai()"></select>
+            </label>
+            <a href="/notifications" class="button" style="text-decoration:none; display:inline-flex; align-items:center; gap:8px;">
+                Notifications
+                <span id="notificationBadge" class="notification-badge">0</span>
+            </a>
+        </div>
+    </div>
+
+    <div id="toastStack" class="toast-stack"></div>
+
+    <div class="tabs">
+        <button class="tab active" data-tab="india" onclick="showTab('india', this)">India Overview</button>
+        <button class="tab" data-tab="chennai" onclick="showTab('chennai', this)">Chennai Stations</button>
+        <button class="tab" data-tab="education" onclick="showTab('education', this)">Education</button>
+    </div>
+
+    <div class="wrap">
+        <section id="tab-india">
+            <div class="cards" id="indiaCards"></div>
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
+                        <h2>Latest India AQI News</h2>
+                        <p>Recent AQI context and reporting on why pollution is staying elevated.</p>
+                    </div>
+                    <div class="chip">News Context</div>
+                </div>
+                <div id="indiaNews" class="grid-2"></div>
+            </div>
+            <div class="grid-2">
+                <div class="panel">
+                    <div class="panel-header">
+                        <div>
+                            <h2>India AQI Map</h2>
+                            <p>Live-style city map powered by Python data and rendered in HTML.</p>
+                        </div>
+                        <div class="chip">Geo View</div>
+                    </div>
+                    <div id="map"></div>
+                </div>
+                <div class="panel">
+                    <div class="panel-header">
+                        <div>
+                            <h2>Top Hotspots</h2>
+                            <p>Ranked by hotspot score from the Python prediction engine.</p>
+                        </div>
+                        <div class="chip">Risk Focus</div>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>City</th>
+                                    <th>Live AQI</th>
+                                    <th>Pred AQI</th>
+                                    <th>Level</th>
+                                </tr>
+                            </thead>
+                            <tbody id="indiaTable"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="grid-2">
+                <div class="panel">
+                    <div class="section-title">
+                        <h2>India AQI Comparison</h2>
+                        <div class="chip">Cities</div>
+                    </div>
+                    <div id="indiaBar"></div>
+                </div>
+                <div class="panel">
+                    <div class="section-title">
+                        <h2>Regional Forecast View</h2>
+                        <div class="chip">Regions</div>
+                    </div>
+                    <div id="indiaRegion"></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="tab-chennai" class="hidden">
+            <div class="cards" id="chennaiCards"></div>
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
+                        <h2>Latest Chennai AQI Context</h2>
+                        <p>Recent Chennai-specific reporting and context on why local AQI can rise.</p>
+                    </div>
+                    <div class="chip">Local News</div>
+                </div>
+                <div id="chennaiNews" class="grid-2"></div>
+            </div>
+            <div class="grid-2">
+                <div class="panel">
+                    <div class="panel-header">
+                        <div>
+                            <h2>Chennai AQI Hotspot Chart</h2>
+                            <p>Filtered station comparison from Python predictions.</p>
+                        </div>
+                        <div class="chip">Station View</div>
+                    </div>
+                    <div id="chennaiBar"></div>
+                </div>
+                <div class="panel">
+                    <div class="section-title">
+                        <h2>Chennai AQI Category Spread</h2>
+                        <div class="chip">Distribution</div>
+                    </div>
+                    <div id="chennaiPie"></div>
+                </div>
+            </div>
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
+                        <h2>Chennai Station Dataset</h2>
+                        <p>Rendered directly from backend JSON.</p>
+                    </div>
+                    <div class="chip">Backend JSON</div>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Station</th>
+                                <th>Area Type</th>
+                                <th>Live AQI</th>
+                                <th>Pred AQI</th>
+                                <th>Hotspot</th>
+                                <th>Driver</th>
+                            </tr>
+                        </thead>
+                        <tbody id="chennaiTable"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section id="tab-education" class="hidden">
+            <div class="cards">
+                <div class="card">
+                    <div class="label">Prediction Model</div>
+                    <div class="value">Polynomial Regression</div>
+                    <div class="meta">Python uses `PolynomialFeatures(degree=2)` with `LinearRegression` on the last 5 AQI points.</div>
+                </div>
+                <div class="card">
+                    <div class="label">Live AQI Layer</div>
+                    <div class="value">Driver Adjustment</div>
+                    <div class="meta">Current AQI is adjusted using time-of-day, humidity, wind, traffic, and temperature pressure.</div>
+                </div>
+                <div class="card">
+                    <div class="label">Hotspot Logic</div>
+                    <div class="value">Weighted Score</div>
+                    <div class="meta">Predicted AQI is combined with traffic, industry, humidity, and wind to rank hotspot intensity.</div>
+                </div>
+                <div class="card">
+                    <div class="label">Purpose</div>
+                    <div class="value">Decision Support</div>
+                    <div class="meta">This is a modeled comparison tool for learning and analysis, not an official public health forecast.</div>
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <div class="panel">
+                    <div class="panel-header">
+                        <div>
+                            <h2>Model Used</h2>
+                            <p>The backend computes AQI predictions in Python and sends the results to this page.</p>
+                        </div>
+                        <div class="chip">Backend Logic</div>
+                    </div>
+                    <div class="table-wrap" style="max-height:none;">
+                        <table>
+                            <tbody>
+                                <tr>
+                                    <th style="width:220px;">Historical Input</th>
+                                    <td>Five AQI values: `day1, day2, day3, day4, day5`</td>
+                                </tr>
+                                <tr>
+                                    <th>Prediction Model</th>
+                                    <td>Second-degree polynomial regression fitted on days `1..5`, then projected to day `6`</td>
+                                </tr>
+                                <tr>
+                                    <th>Libraries</th>
+                                    <td>`scikit-learn` using `PolynomialFeatures(degree=2)` and `LinearRegression`</td>
+                                </tr>
+                                <tr>
+                                    <th>Live AQI Estimate</th>
+                                    <td>Recent AQI is adjusted with a handcrafted environmental-pressure function</td>
+                                </tr>
+                                <tr>
+                                    <th>Hotspot Class</th>
+                                    <td>`Stable`, `Guarded`, `Elevated`, `High`, `Severe` based on hotspot score thresholds</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-header">
+                        <div>
+                            <h2>Mathematical Model</h2>
+                            <p>The current implementation mixes regression with a weighted scoring rule.</p>
+                        </div>
+                        <div class="chip">Math</div>
+                    </div>
+                    <div class="card" style="margin-bottom:14px;">
+                        <div class="label">Polynomial Forecast</div>
+                        <div class="meta" style="font-family:Consolas, monospace; font-size:0.95rem;">
+                            AQI(d) = a + b·d + c·d²
+                        </div>
+                        <div class="meta">Fit on `d = 1..5`, then predict at `d = 6`.</div>
+                    </div>
+                    <div class="card" style="margin-bottom:14px;">
+                        <div class="label">Live AQI Approximation</div>
+                        <div class="meta" style="font-family:Consolas, monospace; font-size:0.95rem;">
+                            live_aqi = day5 + adjustment(now, humidity, wind, traffic, temperature)
+                        </div>
+                        <div class="meta">The adjustment includes sinusoidal time effects and weather/traffic push factors.</div>
+                    </div>
+                    <div class="card">
+                        <div class="label">Hotspot Score Formula</div>
+                        <div class="meta" style="font-family:Consolas, monospace; font-size:0.95rem;">
+                            hotspot_score = predicted_AQI + 4.2·traffic + 5.4·industry + 0.22·humidity - 5.8·wind
+                        </div>
+                        <div class="meta">Higher score means stronger hotspot pressure and higher risk ranking.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
+                        <h2>Interpretation Guide</h2>
+                        <p>How to read the numbers shown in India and Chennai sections.</p>
+                    </div>
+                    <div class="chip">Learning</div>
+                </div>
+                <div class="grid-2">
+                    <div class="card">
+                        <div class="label">AQI Category</div>
+                        <div class="meta">`Good`, `Moderate`, `Unhealthy for Sensitive`, `Unhealthy`, `Very Unhealthy`, `Hazardous` are mapped from AQI ranges.</div>
+                    </div>
+                    <div class="card">
+                        <div class="label">Trend</div>
+                        <div class="meta">Trend is derived from how much AQI rose or fell across the 5-day history.</div>
+                    </div>
+                    <div class="card">
+                        <div class="label">Primary Driver</div>
+                        <div class="meta">The dashboard picks the strongest contributor among traffic, industrial activity, heat, humidity trapping, and low wind dispersion.</div>
+                    </div>
+                    <div class="card">
+                        <div class="label">Important Limitation</div>
+                        <div class="meta">This is a modeled educational system and comparison dashboard. Official AQI portals remain the source of truth for real public advisories.</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        let indiaData = [];
+        let chennaiData = [];
+        let newsData = { india: [], chennai: [] };
+        let map;
+        let markers = [];
+        let notifications = [];
+        let notifiedKeys = new Set();
+
+        function showTab(tab, button) {
+            document.getElementById('tab-india').classList.toggle('hidden', tab !== 'india');
+            document.getElementById('tab-chennai').classList.toggle('hidden', tab !== 'chennai');
+            document.getElementById('tab-education').classList.toggle('hidden', tab !== 'education');
+            document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
+            button.classList.add('active');
+            if (tab === 'india' && map) {
+                setTimeout(() => map.invalidateSize(), 50);
+            }
+        }
+
+        async function loadAllData() {
+            const [indiaRes, chennaiRes, newsRes] = await Promise.all([
+                fetch('/api/india'),
+                fetch('/api/chennai'),
+                fetch('/api/news')
+            ]);
+            const indiaJson = await indiaRes.json();
+            const chennaiJson = await chennaiRes.json();
+            newsData = await newsRes.json();
+            indiaData = indiaJson.records || [];
+            chennaiData = chennaiJson.records || [];
+            populateChennaiFilter();
+            renderIndia();
+            renderChennai();
+            buildNotifications();
+        }
+
+        function populateChennaiFilter() {
+            const filter = document.getElementById('chennaiFilter');
+            const areas = ['All', ...new Set(chennaiData.map(item => item.area_type))];
+            filter.innerHTML = areas.map(area => `<option value="${area}">${area}</option>`).join('');
+        }
+
+        function renderCards(containerId, cards) {
+            const container = document.getElementById(containerId);
+            container.innerHTML = cards.map(card => `
+                <div class="card">
+                    <div class="label">${card.label}</div>
+                    <div class="value">${card.value}</div>
+                    <div class="meta">${card.meta || ''}</div>
+                </div>
+            `).join('');
+        }
+
+        function renderIndia() {
+            if (!indiaData.length) return;
+            const hotspotCount = indiaData.filter(item => item.hotspot).length;
+            document.getElementById('snapshotText').textContent = indiaData[0]?.snapshot_time || 'Snapshot unavailable';
+            renderCards('indiaCards', [
+                { label: 'Tracked Cities', value: indiaData.length, meta: 'India-wide comparison set' },
+                { label: 'High-Risk Hotspots', value: hotspotCount, meta: 'Score threshold >= 210' },
+                { label: 'Avg Live AQI', value: average(indiaData.map(d => d.live_aqi)).toFixed(1), meta: 'Current modeled reading' },
+                { label: 'Predicted AQI Today', value: average(indiaData.map(d => d.predicted_AQI)).toFixed(1), meta: 'India-wide average forecast' },
+                { label: 'Top Hotspot', value: indiaData[0].location, meta: `${indiaData[0].hotspot_level} pressure` }
+            ]);
+            renderNews('indiaNews', newsData.india || []);
+
+            document.getElementById('indiaTable').innerHTML = indiaData.slice(0, 12).map(row => `
+                <tr>
+                    <td>${row.location}, ${row.state}</td>
+                    <td>${row.live_aqi.toFixed(1)}</td>
+                    <td>${row.predicted_AQI.toFixed(1)}</td>
+                    <td>${row.hotspot_level}</td>
+                </tr>
+            `).join('');
+
+            Plotly.newPlot('indiaBar', [{
+                x: indiaData.slice(0, 10).map(d => d.location),
+                y: indiaData.slice(0, 10).map(d => d.live_aqi),
+                type: 'bar',
+                marker: { color: '#49dcb1' },
+                name: 'Live AQI'
+            }, {
+                x: indiaData.slice(0, 10).map(d => d.location),
+                y: indiaData.slice(0, 10).map(d => d.predicted_AQI),
+                type: 'bar',
+                marker: { color: '#f6b73c' },
+                name: 'Pred AQI'
+            }], darkLayout('India AQI Comparison'));
+
+            const byRegion = {};
+            indiaData.forEach(row => {
+                if (!byRegion[row.region]) byRegion[row.region] = [];
+                byRegion[row.region].push(row.predicted_AQI);
+            });
+            Plotly.newPlot('indiaRegion', [{
+                x: Object.keys(byRegion),
+                y: Object.values(byRegion).map(values => average(values)),
+                type: 'scatter',
+                mode: 'lines+markers',
+                line: { color: '#49dcb1', width: 3 },
+                marker: { size: 10, color: '#f6b73c' }
+            }], darkLayout('Regional Forecast View'));
+
+            renderMap();
+        }
+
+        function renderChennai() {
+            if (!chennaiData.length) return;
+            const filterValue = document.getElementById('chennaiFilter').value || 'All';
+            const filtered = filterValue === 'All' ? chennaiData : chennaiData.filter(item => item.area_type === filterValue);
+
+            renderCards('chennaiCards', [
+                { label: 'Visible Stations', value: filtered.length, meta: filterValue === 'All' ? 'All Chennai filters' : filterValue },
+                { label: 'Avg Live AQI', value: average(filtered.map(d => d.live_aqi)).toFixed(1), meta: 'Filtered current AQI' },
+                { label: 'Predicted AQI Today', value: average(filtered.map(d => d.predicted_AQI)).toFixed(1), meta: 'Filtered forecast AQI' },
+                { label: 'Top Station', value: filtered[0]?.location || '--', meta: filtered[0] ? filtered[0].hotspot_level : 'No data' }
+            ]);
+            renderNews('chennaiNews', newsData.chennai || []);
+
+            document.getElementById('chennaiTable').innerHTML = filtered.length ? filtered.map(row => `
+                <tr>
+                    <td>${row.location}</td>
+                    <td>${row.area_type}</td>
+                    <td>${row.live_aqi.toFixed(1)}</td>
+                    <td>${row.predicted_AQI.toFixed(1)}</td>
+                    <td>${row.hotspot_score.toFixed(1)}</td>
+                    <td>${row.reason}</td>
+                </tr>
+            `).join('') : `<tr><td colspan="6" class="empty">No Chennai stations match this filter.</td></tr>`;
+
+            Plotly.newPlot('chennaiBar', [{
+                x: filtered.map(d => d.location),
+                y: filtered.map(d => d.hotspot_score),
+                type: 'bar',
+                marker: {
+                    color: filtered.map(d => d.hotspot_score),
+                    colorscale: 'Turbo'
+                }
+            }], darkLayout('Chennai Hotspot Scores'));
+
+            const categoryCounts = {};
+            filtered.forEach(row => {
+                categoryCounts[row.aqi_category] = (categoryCounts[row.aqi_category] || 0) + 1;
+            });
+            Plotly.newPlot('chennaiPie', [{
+                labels: Object.keys(categoryCounts),
+                values: Object.values(categoryCounts),
+                type: 'pie',
+                hole: 0.45
+            }], darkLayout('Chennai AQI Category Spread'));
+        }
+
+        function renderMap() {
+            if (!map) {
+                map = L.map('map').setView([22.5, 79.0], 4.5);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; OpenStreetMap contributors'
+                }).addTo(map);
+            }
+            markers.forEach(marker => marker.remove());
+            markers = [];
+            indiaData.forEach(row => {
+                const marker = L.circleMarker([row.lat, row.lon], {
+                    radius: 8,
+                    color: '#49dcb1',
+                    fillColor: '#f6b73c',
+                    fillOpacity: 0.8
+                }).bindPopup(`
+                    <b>${row.location}, ${row.state}</b><br>
+                    Live AQI: ${row.live_aqi.toFixed(1)}<br>
+                    Pred AQI: ${row.predicted_AQI.toFixed(1)}<br>
+                    Hotspot: ${row.hotspot_score.toFixed(1)}<br>
+                    Driver: ${row.reason}
+                `).addTo(map);
+                markers.push(marker);
+            });
+            setTimeout(() => map.invalidateSize(), 100);
+        }
+
+        function buildNotifications() {
+            const nextNotifications = [];
+            const now = new Date().toLocaleString();
+
+            if (indiaData.length) {
+                const top = indiaData[0];
+                if (top.hotspot_level === 'Severe' || top.hotspot_level === 'High') {
+                    nextNotifications.push({
+                        key: `india-${top.location}-${top.snapshot_time}`,
+                        severity: top.hotspot_level === 'Severe' ? 'severe' : 'warning',
+                        title: `India hotspot alert: ${top.location}`,
+                        body: `${top.location} is at ${top.hotspot_level.toLowerCase()} pressure with live AQI ${top.live_aqi.toFixed(1)} and predicted AQI ${top.predicted_AQI.toFixed(1)}.`,
+                        time: now
+                    });
+                }
+            }
+
+            chennaiData
+                .filter(item => item.hotspot_level === 'Severe' || item.hotspot_level === 'High')
+                .slice(0, 4)
+                .forEach(item => {
+                    nextNotifications.push({
+                        key: `chennai-${item.location}-${item.snapshot_time}`,
+                        severity: item.hotspot_level === 'Severe' ? 'severe' : 'warning',
+                        title: `Chennai station alert: ${item.location}`,
+                        body: `${item.location} shows ${item.hotspot_level.toLowerCase()} hotspot pressure. Driver: ${item.reason}. Predicted AQI ${item.predicted_AQI.toFixed(1)}.`,
+                        time: now
+                    });
+                });
+
+            notifications = nextNotifications;
+            renderNotificationCenter();
+            notifications.forEach(pushNotificationIfNew);
+        }
+
+        function renderNotificationCenter() {
+            const badge = document.getElementById('notificationBadge');
+            badge.textContent = notifications.length;
+        }
+
+        function pushNotificationIfNew(item) {
+            if (notifiedKeys.has(item.key)) return;
+            notifiedKeys.add(item.key);
+            showToast(item);
+            maybeShowBrowserNotification(item);
+        }
+
+        function showToast(item) {
+            const stack = document.getElementById('toastStack');
+            const toast = document.createElement('div');
+            toast.className = `toast ${item.severity}`;
+            toast.innerHTML = `
+                <div class="title">${item.title}</div>
+                <div class="body">${item.body}</div>
+                <div class="meta">${item.time}</div>
+            `;
+            stack.prepend(toast);
+            while (stack.children.length > 4) {
+                stack.removeChild(stack.lastChild);
+            }
+            setTimeout(() => {
+                toast.remove();
+            }, 7000);
+        }
+
+        function requestNotificationPermission() {
+            if (!('Notification' in window)) {
+                alert('This browser does not support notifications.');
+                return;
+            }
+            Notification.requestPermission().then(permission => {
+                if (permission === 'granted') {
+                    showToast({
+                        severity: 'warning',
+                        title: 'Browser alerts enabled',
+                        body: 'AeroPulse will show browser notifications for high-risk AQI alerts.',
+                        time: new Date().toLocaleString()
+                    });
+                }
+            });
+        }
+
+        function maybeShowBrowserNotification(item) {
+            if (!('Notification' in window)) return;
+            if (Notification.permission !== 'granted') return;
+            new Notification(item.title, {
+                body: item.body,
+                tag: item.key
+            });
+        }
+
+        function renderNews(containerId, items) {
+            const container = document.getElementById(containerId);
+            if (!items.length) {
+                container.innerHTML = `<div class="empty">No news context available right now.</div>`;
+                return;
+            }
+            container.innerHTML = items.map(item => `
+                <div class="card">
+                    <div class="label">${item.date} • ${item.source_name}</div>
+                    <div class="value" style="font-size:1.15rem; line-height:1.35;">${item.title}</div>
+                    <div class="meta">${item.summary}</div>
+                    <div class="meta" style="margin-top:10px;"><strong>Why AQI is high:</strong> ${item.why_it_matters}</div>
+                    <div class="meta" style="margin-top:12px;">
+                        <a href="${item.source_url}" target="_blank" rel="noopener noreferrer" style="color:#9cead8; text-decoration:none;">Open source</a>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function darkLayout(title) {
+            return {
+                title,
+                paper_bgcolor: '#0c1725',
+                plot_bgcolor: '#0c1725',
+                font: { color: '#eef6ff' },
+                margin: { t: 50, l: 40, r: 20, b: 40 }
+            };
+        }
+
+        function average(values) {
+            if (!values.length) return 0;
+            return values.reduce((sum, value) => sum + value, 0) / values.length;
+        }
+
+        loadAllData();
+    </script>
+</body>
+</html>
